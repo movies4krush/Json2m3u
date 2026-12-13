@@ -26,26 +26,25 @@ if not raw_text:
 
 data = json.loads(raw_text)
 
-if isinstance(data, list):
-    channels = data
-elif isinstance(data, dict):
-    channels = (
-        data.get("channels")
-        or data.get("data")
-        or data.get("results")
-        or data.get("items")
-        or []
-    )
-else:
-    channels = []
+def find_channels(node):
+    found = []
+    if isinstance(node, dict):
+        if any(k in node for k in ("final_url", "mpd_url", "url")):
+            found.append(node)
+        else:
+            for val in node.values():
+                found.extend(find_channels(val))
+    elif isinstance(node, list):
+        for item in node:
+            found.extend(find_channels(item))
+    return found
+
+channels = find_channels(data)
 
 lines = ["#EXTM3U"]
 written = 0
 
 for ch in channels:
-    if not isinstance(ch, dict):
-        continue
-
     status = str(ch.get("status") or "success").strip().lower()
     if status and status not in ("success", "ok", "active"):
         continue
@@ -68,6 +67,7 @@ for ch in channels:
     written += 1
 
 if written == 0:
+    print("DEBUG - Top-level keys/type:", type(data).__name__, list(data.keys()) if isinstance(data, dict) else "")
     raise SystemExit("No valid channel entries were written to playlist2.m3u")
 
 OUTPUT_M3U.write_text("\n".join(lines) + "\n", encoding="utf-8")
